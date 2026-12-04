@@ -75,7 +75,6 @@ actor LLMOpenAIRealtimeConnection {
         
         var req = URLRequest(url: realtimeApiUrl)
         req.addValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.addValue("realtime=v1", forHTTPHeaderField: "OpenAI-Beta")
         let webSocketTask = urlSession.webSocketTask(with: req)
         webSocketTask.resume()
         socket = webSocketTask
@@ -143,24 +142,24 @@ actor LLMOpenAIRealtimeConnection {
                 case "session.updated":
                     readyContinuation?.resume()
                     readyContinuation = nil
-                case "response.audio.delta":
+                case "response.output_audio.delta":
                     guard let deltaBase64Str = messageDict["delta"] as? String,
                           let deltaPcmData = Data(base64Encoded: deltaBase64Str) else {
                         continue
                     }
                     let llmEvent = LLMRealtimeAudioEvent.audioDelta(deltaPcmData)
                     await eventStream.broadcast(llmEvent)
-                case "response.audio.done":
+                case "response.output_audio.done":
                     guard let deltaBase64Str = messageDict["delta"] as? String,
                           let deltaPcmData = Data(base64Encoded: deltaBase64Str) else {
                         continue
                     }
                     let llmEvent = LLMRealtimeAudioEvent.audioDelta(deltaPcmData)
                     await eventStream.broadcast(llmEvent)
-                case "response.audio_transcript.delta":
+                case "response.output_audio_transcript.delta":
                     let transcript = messageDict["delta"] as? String ?? ""
                     await eventStream.broadcast(LLMRealtimeAudioEvent.assistantTranscriptDelta(transcript))
-                case "response.audio_transcript.done":
+                case "response.output_audio_transcript.done":
                     let transcript = messageDict["transcript"] as? String ?? ""
                     await eventStream.broadcast(LLMRealtimeAudioEvent.assistantTranscriptDone(transcript))
                 case "conversation.item.input_audio_transcription.delta":

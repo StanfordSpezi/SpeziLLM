@@ -19,6 +19,12 @@ struct LLMRealtimeClientEventTests {
         try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
     }
 
+    /// The `audio.input` and `audio.output` settings of a session.
+    private static func audio(of session: [String: Any]) throws -> (input: [String: Any], output: [String: Any]) {
+        let audio = try #require(session["audio"] as? [String: Any])
+        return (try #require(audio["input"] as? [String: Any]), try #require(audio["output"] as? [String: Any]))
+    }
+
     @Test("Turning turn detection off is spelled as an explicit null")
     func sessionUpdateWithoutTurnDetection() throws {
         let event = LLMRealtimeSessionUpdateEvent(
@@ -34,11 +40,18 @@ struct LLMRealtimeClientEventTests {
         let json = try Self.json(event)
         #expect(json["type"] as? String == "session.update")
         let session = try #require(json["session"] as? [String: Any])
+        #expect(session["type"] as? String == "realtime")
         #expect(session["instructions"] as? String == "Be brief.")
-        #expect(session["voice"] as? String == "alloy")
-        #expect(session["turn_detection"] is NSNull, "nil must reach the wire as null, which is how the API turns it off")
+        let (input, output) = try Self.audio(of: session)
+        #expect(output["voice"] as? String == "alloy")
+        #expect(input["turn_detection"] is NSNull, "nil must reach the wire as null, which is how the API turns it off")
         #expect((session["tools"] as? [Any])?.isEmpty == true)
-        let transcription = try #require(session["input_audio_transcription"] as? [String: Any])
+        for format in [input["format"], output["format"]] {
+            let format = try #require(format as? [String: Any])
+            #expect(format["type"] as? String == "audio/pcm")
+            #expect(format["rate"] as? Int == 24_000)
+        }
+        let transcription = try #require(input["transcription"] as? [String: Any])
         #expect(transcription["model"] as? String == "whisper-1")
         #expect(transcription["language"] == nil)
     }
@@ -57,8 +70,10 @@ struct LLMRealtimeClientEventTests {
 
         let session = try #require(try Self.json(event)["session"] as? [String: Any])
         #expect(session["instructions"] == nil)
-        #expect(session["input_audio_transcription"] == nil)
-        let turnDetection = try #require(session["turn_detection"] as? [String: Any])
+        let (input, output) = try Self.audio(of: session)
+        #expect(input["transcription"] == nil)
+        #expect(output["voice"] == nil)
+        let turnDetection = try #require(input["turn_detection"] as? [String: Any])
         #expect(turnDetection["type"] as? String == "server_vad")
         let tool = try #require((session["tools"] as? [[String: Any]])?.first)
         #expect(tool["type"] as? String == "function")
@@ -66,7 +81,7 @@ struct LLMRealtimeClientEventTests {
         #expect((tool["parameters"] as? [String: Any])?["type"] as? String == "object")
     }
 
-    @Test("Conversation items carry the beta shape")
+    @Test("Conversation items carry their wire shape")
     func conversationItems() throws {
         let message = try Self.json(LLMRealtimeConversationItemCreateEvent(item: .userMessage(text: "Hi")))
         #expect(message["type"] as? String == "conversation.item.create")
@@ -88,7 +103,7 @@ struct LLMRealtimeClientEventTests {
     func sessionUpdateFromSchema() throws {
         let schema = LLMOpenAIRealtimeSchema(
             parameters: .init(
-                modelType: .gptRealtime,
+                modelType: .gptRealtime2_1,
                 systemPrompt: "Be brief.",
                 turnDetectionSettings: nil,
                 transcriptionSettings: .init(model: .whisper1, prompt: "Medical terms"),
@@ -100,9 +115,10 @@ struct LLMRealtimeClientEventTests {
 
         let session = try #require(try Self.json(try LLMRealtimeSessionUpdateEvent(schema: schema))["session"] as? [String: Any])
         #expect(session["instructions"] as? String == "Be brief.")
-        #expect(session["voice"] as? String == "verse")
-        #expect(session["turn_detection"] is NSNull)
-        let transcription = try #require(session["input_audio_transcription"] as? [String: Any])
+        let (input, output) = try Self.audio(of: session)
+        #expect(output["voice"] as? String == "verse")
+        #expect(input["turn_detection"] is NSNull)
+        let transcription = try #require(input["transcription"] as? [String: Any])
         #expect(transcription["model"] as? String == "whisper-1")
         #expect(transcription["prompt"] as? String == "Medical terms")
         #expect(transcription["language"] == nil)
