@@ -100,4 +100,38 @@ class LLMOpenAIInferenceTests {
         try #require(!oneShot.isEmpty)
         #expect(oneShot.contains("abcdefghijklmnopqrstuvwxyz"))
     }
+    
+    @MainActor
+    @Test
+    func testOpenAICancellationStopsGeneration() async throws {
+        let openAIToken = try #require(ProcessInfo.processInfo.environment["OPENAI_API_TOKEN"])
+        // The answer is written into the context as it streams, which shows whether generation went on.
+        let schema = LLMOpenAISchema(
+            parameters: .init(modelType: .gpt4_1_mini, overwritingAuthToken: .constant(openAIToken)),
+            injectIntoContext: true
+        )
+        let llmSession = try initTestLLMSession(schema)
+        llmSession.context.append(userInput: "Count from 1 to 300, writing each number on its own line.")
+
+        var received = 0
+        do {
+            for try await _ in try await llmSession.generate() {
+                received += 1
+                if received == 5 {
+                    llmSession.cancel()
+                }
+            }
+            Issue.record("The stream finished normally after the session was cancelled.")
+        } catch is CancellationError {}
+
+        func answer() -> String? {
+            llmSession.context.last { entity in
+                if case .assistant = entity.role { true } else { false }
+            }?.content
+        }
+        let afterCancellation = answer()
+        try await Task.sleep(for: .seconds(3))
+        #expect(answer() == afterCancellation)
+        #expect(answer()?.contains("\n300") != true, "The whole answer arrived: \(answer() ?? "")")
+    }
 }
