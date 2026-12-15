@@ -13,9 +13,16 @@ public struct LLMOpenAIRealtimeParameters: Sendable {
     public enum ModelType: String, Sendable {
         // swiftlint:disable identifier_name
 
+        @available(*, deprecated, message: "OpenAI shut this model down on May 7, 2026. Use `gptRealtime2_1` instead.")
         case gpt4oRealtime = "gpt-4o-realtime-preview"
+        @available(*, deprecated, message: "OpenAI shut this model down on May 7, 2026. Use `gptRealtime2_1Mini` instead.")
         case gpt4oRealtime_mini = "gpt-4o-mini-realtime-preview"
+        @available(*, deprecated, message: "OpenAI shuts this model down on January 20, 2027. Use `gptRealtime2_1` instead.")
         case gptRealtime = "gpt-realtime"
+        case gptRealtime1_5 = "gpt-realtime-1.5"
+        case gptRealtime2 = "gpt-realtime-2"
+        case gptRealtime2_1 = "gpt-realtime-2.1"
+        case gptRealtime2_1Mini = "gpt-realtime-2.1-mini"
 
         // swiftlint:enable identifier_name
     }
@@ -37,6 +44,10 @@ public struct LLMOpenAIRealtimeParameters: Sendable {
         case shimmer
         /// Versatile and expressive
         case verse
+        /// One of the two voices OpenAI recommends for the best quality with the Realtime API.
+        case marin
+        /// One of the two voices OpenAI recommends for the best quality with the Realtime API.
+        case cedar
         
         public static let `default`: OpenAIVoice = .alloy
     }
@@ -66,7 +77,7 @@ public struct LLMOpenAIRealtimeParameters: Sendable {
     /// Creates the ``LLMOpenAIRealtimeParameters``.
     ///
     /// - Parameters:
-    ///   - modelType: The OpenAI Realtime model to use (`gpt4oRealtime`, `gpt4oRealtime_mini`, or `gptRealtime`).
+    ///   - modelType: The OpenAI Realtime model to use, e.g. `gptRealtime2_1`.
     ///   - systemPrompt: The system prompt to guide the model's behavior.
     ///   - turnDetectionSettings: Voice Activity Detection (VAD) settings to automatically detect when the user has finished speaking.
     ///                            Set to `nil` to disable automatic turn detection and require manual `endUserTurn()` calls.

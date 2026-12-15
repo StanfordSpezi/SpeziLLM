@@ -21,7 +21,6 @@ actor LLMOpenAIRealtimeConnection {
         case malformedUrlError
         case socketNotFoundError
         case openAIError(error: Components.Schemas.RealtimeServerEventError.errorPayload)
-        case eventSessionUpdateSerialisationError
         case functionCallArgsNamelessError
     }
     
@@ -76,7 +75,6 @@ actor LLMOpenAIRealtimeConnection {
         
         var req = URLRequest(url: realtimeApiUrl)
         req.addValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.addValue("realtime=v1", forHTTPHeaderField: "OpenAI-Beta")
         let webSocketTask = urlSession.webSocketTask(with: req)
         webSocketTask.resume()
         socket = webSocketTask
@@ -144,24 +142,24 @@ actor LLMOpenAIRealtimeConnection {
                 case "session.updated":
                     readyContinuation?.resume()
                     readyContinuation = nil
-                case "response.audio.delta":
+                case "response.output_audio.delta":
                     guard let deltaBase64Str = messageDict["delta"] as? String,
                           let deltaPcmData = Data(base64Encoded: deltaBase64Str) else {
                         continue
                     }
                     let llmEvent = LLMRealtimeAudioEvent.audioDelta(deltaPcmData)
                     await eventStream.broadcast(llmEvent)
-                case "response.audio.done":
+                case "response.output_audio.done":
                     guard let deltaBase64Str = messageDict["delta"] as? String,
                           let deltaPcmData = Data(base64Encoded: deltaBase64Str) else {
                         continue
                     }
                     let llmEvent = LLMRealtimeAudioEvent.audioDelta(deltaPcmData)
                     await eventStream.broadcast(llmEvent)
-                case "response.audio_transcript.delta":
+                case "response.output_audio_transcript.delta":
                     let transcript = messageDict["delta"] as? String ?? ""
                     await eventStream.broadcast(LLMRealtimeAudioEvent.assistantTranscriptDelta(transcript))
-                case "response.audio_transcript.done":
+                case "response.output_audio_transcript.done":
                     let transcript = messageDict["transcript"] as? String ?? ""
                     await eventStream.broadcast(LLMRealtimeAudioEvent.assistantTranscriptDone(transcript))
                 case "conversation.item.input_audio_transcription.delta":
@@ -203,64 +201,6 @@ actor LLMOpenAIRealtimeConnection {
     }
     
     private func sendSessionUpdate(schema: LLMOpenAIRealtimeSchema) async throws {
-        typealias ToolsPayload = Components.Schemas.RealtimeSessionCreateRequest.toolsPayloadPayload
-        typealias TurnDetectionPayload = Components.Schemas.RealtimeSessionCreateRequest.turn_detectionPayload
-        typealias RealtimeClientEventSessionUpdate = Components.Schemas.RealtimeClientEventSessionUpdate
-        typealias RealtimeSessionCreateRequest = Components.Schemas.RealtimeSessionCreateRequest
-
-        let tools: [ToolsPayload] = try schema.functions.values.compactMap { function in
-            let functionType = Swift.type(of: function)
-            let encodedSchema = try Self.encoder.encode(try function.schema)
-            let jsonObject = try JSONSerialization.jsonObject(with: encodedSchema) as? [String: any Sendable] ?? [:]
-
-            return ToolsPayload(
-                _type: .function,
-                name: functionType.name,
-                description: functionType.description,
-                parameters: try .init(unvalidatedValue: jsonObject)
-            )
-        }
-        
-        let transcriptionSettings = schema.parameters.transcriptionSettings
-        
-        let eventSessionUpdate = RealtimeClientEventSessionUpdate(
-            _type: .session_period_update,
-            session: .init(
-                instructions: schema.parameters.systemPrompt,
-                voice: schema.parameters.voice
-                    .flatMap { val in .init(rawValue: val.rawValue) },
-                input_audio_transcription: transcriptionSettings == nil ? nil : RealtimeSessionCreateRequest
-                    .input_audio_transcriptionPayload(
-                        model: transcriptionSettings?.model.rawValue,
-                        language: transcriptionSettings?.language?.identifier,
-                        prompt: transcriptionSettings?.prompt,
-                    ),
-                tools: tools,
-            )
-        )
-        
-        let eventSessionUpdateData = try Self.encoder.encode(eventSessionUpdate)
-        guard var eventSessionUpdateJson = try JSONSerialization.jsonObject(with: eventSessionUpdateData) as? [String: Any],
-              var session = eventSessionUpdateJson["session"] as? [String: Any] else {
-            throw RealtimeError.eventSessionUpdateSerialisationError
-        }
-
-        // Handle turn_detection directly on the JSON object, as the GeneratedOpenAIClient isn't up-to-date
-        // and JSONEncoder() is ommiting `nil` values instead of returning as "null"
-        if let turnDetectionSettings = schema.parameters.turnDetectionSettings {
-            let turnDetectionData = try Self.encoder.encode(turnDetectionSettings)
-            let turnDetectionObj = try JSONSerialization.jsonObject(with: turnDetectionData, options: [])
-            session["turn_detection"] = turnDetectionObj
-            eventSessionUpdateJson["session"] = session
-        } else {
-            // turnDetectionSettings set to nil: Explicitely set turn_detection to "null" to disable turn detection entirely
-            session["turn_detection"] = NSNull()
-            eventSessionUpdateJson["session"] = session
-        }
-
-        let finalData = try JSONSerialization.data(withJSONObject: eventSessionUpdateJson)
-
-
-        try await socket?.send(.string(String(decoding: finalData, as: UTF8.self)))
+        try await sendMessage(LLMRealtimeSessionUpdateEvent(schema: schema))
     }
 }
