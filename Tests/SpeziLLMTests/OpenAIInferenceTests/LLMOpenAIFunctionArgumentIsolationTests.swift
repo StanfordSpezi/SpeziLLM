@@ -152,7 +152,7 @@ class LLMOpenAIFunctionArgumentIsolationTests: LLMOpenAIInferenceTests {
                 try builder.append(functionName: EchoFunction.name, arguments: #"{"value": "second"}"#, toolCallIndex: 1)
             } else {
                 if case let .json(inputBody) = input.body {
-                    let messages = inputBody.messages.description
+                    let messages = inputBody.value2.messages.description
                     #expect(messages.contains(EchoFunction.response(value: "first", note: "a note")))
                     #expect(messages.contains(EchoFunction.response(value: "second", note: nil)))
                 } else {
