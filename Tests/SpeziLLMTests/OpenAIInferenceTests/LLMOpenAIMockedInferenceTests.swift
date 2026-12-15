@@ -46,6 +46,38 @@ class LLMOpenAIMockedInferenceTests: LLMOpenAIInferenceTests {
     }
     
     @MainActor
+    @Test("SSE keep-alive comments before and within the response are skipped")
+    func testMockedOpenAIInferenceWithKeepAlives() async throws {
+        var context = LLMContext()
+        context.append(userInput: "Hello!")
+        
+        let mockClient = MockChatClient()
+        mockClient.createChatCompletionHandler = { _ in
+            var builder = ChatResponseBuilder()
+            builder.appendKeepAlive()
+            builder.appendKeepAlive()
+            try builder.append(text: "Hello ")
+            builder.appendKeepAlive()
+            try builder.append(text: "world!")
+            builder.done()
+            
+            return builder.toChatOutput()
+        }
+        
+        let llmSession = try initTestLLMSession(LLMOpenAISchema(parameters: .init(modelType: .gpt4o_mini)) { })
+        llmSession.context = context
+        llmSession.wrappedClient = mockClient
+        
+        var oneShot = ""
+        for try await stringPiece in try await llmSession.generate() {
+            oneShot.append(stringPiece)
+        }
+        
+        #expect(oneShot == "Hello world!")
+        #expect(llmSession.state == .ready)
+    }
+    
+    @MainActor
     @Test
     func testMockedOpenAIFunctionCalling() async throws {
         var context = LLMContext()
