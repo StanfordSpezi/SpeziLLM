@@ -13,16 +13,12 @@ import OpenAPIRuntime
 import SpeziLLMOpenAI
 
 
-// The two client events of the Realtime API's beta protocol that the generated client no longer describes.
+// The two client events of the Realtime API that are defined here rather than generated.
 //
-// The OpenAI OpenAPI document only carries the general-availability shapes of these events, while this target still
-// speaks the beta protocol it was written against. Defining the beta shapes here keeps the bytes on the wire
-// unchanged until the target moves to the GA protocol. The remaining client events and the server events have the
-// same shape under both protocols and stay generated.
-//
-// OpenAI has since stopped serving the beta protocol altogether: the endpoint answers a beta connection with
-// `beta_api_shape_disabled` before any event is sent, and accepts the GA session shape without the beta header.
-// Moving the target to the GA protocol replaces this file.
+// The generated encoders omit `nil` properties, while the Realtime API turns turn detection off through an explicit
+// `null`, and the session's audio settings are nested more deeply than the target's parameters. These events are
+// written to the general-availability protocol; the remaining client events and the server events SpeziLLM reads have
+// the same shape under both protocols and stay generated.
 
 
 /// The `session.update` event, configuring the session after the socket has opened.
@@ -56,11 +52,28 @@ struct LLMRealtimeSessionUpdateEvent: Encodable {
         }
 
         private enum CodingKeys: String, CodingKey {
+            case type
             case instructions
-            case voice
-            case inputAudioTranscription = "input_audio_transcription"
-            case turnDetection = "turn_detection"
+            case audio
             case tools
+        }
+
+        private enum AudioCodingKeys: String, CodingKey {
+            case input
+            case output
+        }
+
+        private enum AudioDirectionCodingKeys: String, CodingKey {
+            case format
+            case transcription
+            case turnDetection = "turn_detection"
+            case voice
+        }
+
+        /// 16-bit PCM at 24 kHz, the format ``LLMOpenAIRealtimeSession`` sends and returns audio in.
+        private struct AudioFormat: Encodable {
+            let type = "audio/pcm"
+            let rate = 24_000
         }
 
         let instructions: String?
@@ -72,14 +85,22 @@ struct LLMRealtimeSessionUpdateEvent: Encodable {
 
         func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode("realtime", forKey: .type)
             try container.encodeIfPresent(instructions, forKey: .instructions)
-            try container.encodeIfPresent(voice, forKey: .voice)
-            try container.encodeIfPresent(inputAudioTranscription, forKey: .inputAudioTranscription)
+
+            var audio = container.nestedContainer(keyedBy: AudioCodingKeys.self, forKey: .audio)
+            var input = audio.nestedContainer(keyedBy: AudioDirectionCodingKeys.self, forKey: .input)
+            try input.encode(AudioFormat(), forKey: .format)
+            try input.encodeIfPresent(inputAudioTranscription, forKey: .transcription)
             if let turnDetection {
-                try container.encode(turnDetection, forKey: .turnDetection)
+                try input.encode(turnDetection, forKey: .turnDetection)
             } else {
-                try container.encodeNil(forKey: .turnDetection)
+                try input.encodeNil(forKey: .turnDetection)
             }
+            var output = audio.nestedContainer(keyedBy: AudioDirectionCodingKeys.self, forKey: .output)
+            try output.encode(AudioFormat(), forKey: .format)
+            try output.encodeIfPresent(voice, forKey: .voice)
+
             try container.encode(tools, forKey: .tools)
         }
     }
