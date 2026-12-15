@@ -103,6 +103,11 @@ extension LLMOpenAIMockedInferenceTests {
             try data.append("data: \(createMockFunctionCallResponse(functionName, arguments, toolCallIndex))\n\n")
         }
         
+        /// Appends an SSE comment, which gateways such as OpenRouter send to keep the connection alive.
+        mutating func appendKeepAlive() {
+            data.append(": KEEP-ALIVE\n\n")
+        }
+        
         /// Appends the `[DONE]` marker to signify the end of the stream.
         mutating func done() {
             data.append("data: [DONE]\n\n")
