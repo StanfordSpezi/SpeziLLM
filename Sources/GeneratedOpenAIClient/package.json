@@ -8,7 +8,7 @@
     "update": "curl -fsSL https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.yaml -o openapi.yaml && npm run preprocess"
   },
   "dependencies": {
-    "js-yaml": "^4.1.0"
+    "js-yaml": "^4.2.0"
   },
   "config": {
     "openapiFile": "openapi.yaml"
