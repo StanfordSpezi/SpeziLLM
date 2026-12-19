@@ -85,7 +85,7 @@ public final class LLMLocalPlatform: LLMPlatform, DefaultInitializable {
             MLX.GPU.set(cacheLimit: cacheLimit * 1024 * 1024)
         }
         if let memoryLimit = configuration.memoryLimit {
-            MLX.GPU.set(memoryLimit: memoryLimit.limit, relaxed: memoryLimit.relaxed)
+            MLX.GPU.set(memoryLimit: memoryLimit.limit * 1024 * 1024, relaxed: memoryLimit.relaxed)
         }
 #endif
     }
