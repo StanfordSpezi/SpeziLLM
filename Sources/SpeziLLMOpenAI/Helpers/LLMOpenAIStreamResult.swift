@@ -34,15 +34,18 @@ package struct LLMOpenAIStreamResult {
     var deltaContent: String?
     var role: Role?
     var finishReason: FinishReason?
-    var functionCall: [FunctionCall]
-    var currentFunctionCallIndex = -1
+    private var functionCallsByIndex: [Int: FunctionCall]
+
+    var functionCall: [FunctionCall] {
+        functionCallsByIndex.keys.sorted().compactMap { functionCallsByIndex[$0] }
+    }
     
     
     init(deltaContent: String? = nil, role: Role? = nil, finishReason: FinishReason? = nil, functionCall: [FunctionCall] = []) {
         self.deltaContent = deltaContent
         self.role = role
         self.finishReason = finishReason
-        self.functionCall = functionCall
+        self.functionCallsByIndex = Dictionary(uniqueKeysWithValues: functionCall.enumerated().map { ($0.offset, $0.element) })
     }
 
     mutating func append(choice: Components.Schemas.CreateChatCompletionStreamResponse.choicesPayloadPayload) -> Self {
@@ -56,34 +59,28 @@ package struct LLMOpenAIStreamResult {
             self.finishReason = finishReason
         }
 
-        guard let functionCallID = choice.delta.tool_calls?.last?.index else {
+        guard let toolCalls = choice.delta.tool_calls else {
             return self
         }
 
-        if functionCallID != currentFunctionCallIndex {
-            functionCall.append(FunctionCall())
-            currentFunctionCallIndex += 1
-        }
-        
-        var newFunctionCall = functionCall[currentFunctionCallIndex]
+        for toolCall in toolCalls {
+            var updatedCall = functionCallsByIndex[toolCall.index] ?? FunctionCall()
 
-        if let functionCallID = choice.delta.tool_calls?.first?.id {
-            newFunctionCall.id = (newFunctionCall.id ?? "") + functionCallID
-        }
+            if let functionCallID = toolCall.id {
+                updatedCall.id = (updatedCall.id ?? "") + functionCallID
+            }
 
-        if let deltaName = choice.delta.tool_calls?.first?.function?.name {
-            newFunctionCall.name = (newFunctionCall.name ?? "") + deltaName
-        }
+            if let deltaName = toolCall.function?.name {
+                updatedCall.name = (updatedCall.name ?? "") + deltaName
+            }
 
-        if let deltaArguments = choice.delta.tool_calls?.first?.function?.arguments {
-            newFunctionCall.arguments = (newFunctionCall.arguments ?? "") + deltaArguments
-        }
-        
-        // Only assign back if there were changes
-        if choice.delta.tool_calls?.first?.id != nil ||
-            choice.delta.tool_calls?.first?.function?.name != nil ||
-            choice.delta.tool_calls?.first?.function?.arguments != nil {
-            functionCall[currentFunctionCallIndex] = newFunctionCall
+            if let deltaArguments = toolCall.function?.arguments {
+                updatedCall.arguments = (updatedCall.arguments ?? "") + deltaArguments
+            }
+
+            if toolCall.id != nil || toolCall.function?.name != nil || toolCall.function?.arguments != nil {
+                functionCallsByIndex[toolCall.index] = updatedCall
+            }
         }
         
         return self
