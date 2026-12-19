@@ -170,12 +170,7 @@ actor LLMOpenAIRealtimeConnection {
                     let llmEvent = LLMRealtimeAudioEvent.audioDelta(deltaPcmData)
                     await eventStream.broadcast(llmEvent)
                 case "response.output_audio.done":
-                    guard let deltaBase64Str = messageDict["delta"] as? String,
-                          let deltaPcmData = Data(base64Encoded: deltaBase64Str) else {
-                        continue
-                    }
-                    let llmEvent = LLMRealtimeAudioEvent.audioDelta(deltaPcmData)
-                    await eventStream.broadcast(llmEvent)
+                    await eventStream.broadcast(LLMRealtimeAudioEvent.audioDone)
                 case "response.output_audio_transcript.delta":
                     let transcript = messageDict["delta"] as? String ?? ""
                     await eventStream.broadcast(LLMRealtimeAudioEvent.assistantTranscriptDelta(transcript))

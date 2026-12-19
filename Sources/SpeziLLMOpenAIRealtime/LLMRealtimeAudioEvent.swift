@@ -12,7 +12,7 @@ import SpeziLLMOpenAI
 
 package enum LLMRealtimeAudioEvent: Sendable {
     case audioDelta(Data)
-    case audioDone(Data)
+    case audioDone
     case userTranscriptDelta(TranscriptDelta)
     case userTranscriptDone(TranscriptDone)
     case assistantTranscriptDelta(String)
