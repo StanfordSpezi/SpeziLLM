@@ -70,7 +70,7 @@ enum LLMFunctionParameterIntermediary: Codable {
         
         switch self {
         case .null:
-            return
+            try container.encodeNil()
         case let .int(int):
             try container.encode(int)
         case let .bool(bool):
