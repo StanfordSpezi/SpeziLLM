@@ -32,7 +32,6 @@ extension LLMOpenAIRealtimeSession {
         defer { setupSemaphore.signal() }
 
         if self.state == .ready || self.state == .generating {
-            setupSemaphore.signal()
             return
         }
 
