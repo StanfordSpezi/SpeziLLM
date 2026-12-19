@@ -45,6 +45,11 @@ actor LLMOpenAIRealtimeConnection {
         eventLoopTask = nil
         socket?.cancel()
         socket = nil
+        readyContinuation?.resume(throwing: CancellationError())
+        readyContinuation = nil
+        Task { [eventStream] in
+            await eventStream.finish()
+        }
     }
     
     /// Returns a stream of Realtime events.
@@ -91,6 +96,11 @@ actor LLMOpenAIRealtimeConnection {
             } catch is CancellationError {
                 readyContinuation?.resume(throwing: CancellationError())
                 readyContinuation = nil
+                await eventStream.finish()
+            } catch let error as URLError where error.code == .cancelled {
+                readyContinuation?.resume(throwing: CancellationError())
+                readyContinuation = nil
+                await eventStream.finish()
             } catch let error as NSError where
                         error.domain == NSPOSIXErrorDomain &&
                         error.code == Int(POSIXErrorCode.ENOTCONN.rawValue) &&
@@ -98,13 +108,23 @@ actor LLMOpenAIRealtimeConnection {
                 // When Task got cancelled, resulting in Socket not connected error
                 readyContinuation?.resume(throwing: CancellationError())
                 readyContinuation = nil
+                await eventStream.finish()
             } catch {
                 Self.logger.error("SpeziLLMOpenAiRealtime: LLMOpenAIRealtimeConnection eventLoop() failed with error: \(error)")
+                readyContinuation?.resume(throwing: error)
+                readyContinuation = nil
+                await eventStream.finish(throwing: error)
             }
         }
-        // Await until we obtain session.created from OpenAI
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            readyContinuation = continuation
+        // Await until we obtain session.updated from OpenAI
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                readyContinuation = continuation
+            }
+        } onCancel: {
+            Task {
+                await self.cancel()
+            }
         }
     }
     
